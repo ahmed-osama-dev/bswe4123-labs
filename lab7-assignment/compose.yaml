@@ -1,0 +1,97 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-labuser}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-lab-local-password}
+    ports:
+      - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672"
+    volumes:
+      - broker-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 15s
+  room-booking:
+    build:
+      context: .
+      target: room
+    environment:
+      BOOKING_DELAY: ${BOOKING_DELAY:-0}
+      FAILURE_RATE: ${FAILURE_RATE:-0}
+      DEMO_SEED_ROOMS: ${DEMO_SEED_ROOMS:-1}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+  exam-scheduler:
+    build:
+      context: .
+      target: scheduler
+    environment:
+      ROOM_BOOKING_URL: http://room-booking:8000
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-labuser}:${RABBITMQ_PASSWORD:-lab-local-password}@rabbitmq:5672/%2F
+      REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-2.0}
+      MAX_RETRIES: ${MAX_RETRIES:-3}
+      DROP_FIRST_REPLY: ${DROP_FIRST_REPLY:-0}
+    depends_on:
+      room-booking:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${SCHEDULER_PORT:-8001}:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health/ready',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+  notifier:
+    build:
+      context: .
+      target: consumer
+    command: ["python", "notifier.py"]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-labuser}:${RABBITMQ_PASSWORD:-lab-local-password}@rabbitmq:5672/%2F
+      DATA_DIR: /app/data
+      NOTIFIER_FAILURE_RATE: ${NOTIFIER_FAILURE_RATE:-0.3}
+    volumes:
+      - worker-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "/app/worker_health.py"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+  timetable:
+    build:
+      context: .
+      target: consumer
+    command: ["python", "timetable.py"]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-labuser}:${RABBITMQ_PASSWORD:-lab-local-password}@rabbitmq:5672/%2F
+      DATA_DIR: /app/data
+    volumes:
+      - worker-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "/app/worker_health.py"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+volumes:
+  broker-data:
+  worker-data:
