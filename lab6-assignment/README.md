@@ -1,7 +1,5 @@
 # Lab 6: Exam Events
 
-> Test environment: Linux with Docker Compose. `python:3.12-slim` and `rabbitmq:4-management` were locally built Ubuntu substitutes, so image sizes and build time differ from the official images.
-
 ## Run
 ```powershell
 docker run -d --name lab6-rabbit -p 5672:5672 -p 15672:15672 rabbitmq:4-management
@@ -30,31 +28,32 @@ If the broker is down, the exam is still scheduled and `event_publish_failed` is
 ## Step 4 results
 30 exams with a 30% notifier failure rate and two notifiers, run with the Lab 7 Compose stack. Worker names are container IDs.
 
-One notifier (578514dba7ef) was stopped after 10 of 30 emails.
+One notifier (d8ac0373dd32) was stopped after 14 of 30 emails.
 
 ```text
 accepted exams: 30
-emails per worker: {'578514dba7ef': 12, 'f78acd1484a4': 17}
+emails per worker: {'5eb27f25e545': 18, 'd8ac0373dd32': 11}
 emails total: 29
 exams with no email (see notifier.dead): ['E618']
 timetable rows: 30, distinct exams: 30
 
+queues:
 name	messages	consumers
+timetable.dead	0	0
 notifier.dead	1	0
 timetable.exam.scheduled	0	1
 notifier.exam.scheduled	0	1
-timetable.dead	0	0
 ```
 
-Retries: 7
+Retries: 8
 
 Log lines of one retried event:
 ```text
-notifier-2  | 2026-12-27T08:33:19.207959226Z {"action": "retry", "worker": "578514dba7ef", "kind": "notifier", "message_id": "010271f0-9745-5812-a0a0-75ea763f8370", "failed_attempt": 1, "next_attempt": 2, "backoff_seconds": 1, "error": "RuntimeError"}
-notifier-1  | 2026-12-27T08:33:22.961657214Z {"action": "handled", "worker": "f78acd1484a4", "kind": "notifier", "message_id": "010271f0-9745-5812-a0a0-75ea763f8370", "exam_id": "E609"}
+notifier-1  | 2026-12-27T08:59:46.633813754Z {"action": "retry", "worker": "5eb27f25e545", "kind": "notifier", "message_id": "87305c3c-cdb8-5e7f-bb2c-aae3f79d7ffb", "failed_attempt": 1, "next_attempt": 2, "backoff_seconds": 1, "error": "RuntimeError"}
+notifier-1  | 2026-12-27T08:59:52.679106412Z {"action": "handled", "worker": "5eb27f25e545", "kind": "notifier", "message_id": "87305c3c-cdb8-5e7f-bb2c-aae3f79d7ffb", "exam_id": "E603"}
 ```
 
 Dead-letter log:
 ```text
-notifier-1  | 2026-12-27T08:33:24.971412158Z {"action": "attempts_exhausted_to_dlq", "worker": "f78acd1484a4", "kind": "notifier", "message_id": "5567d1b0-b4c6-55f7-8811-736ac4fe3fc7", "attempts": 3, "error": "RuntimeError"}
+notifier-1  | 2026-12-27T08:59:54.693696402Z {"action": "attempts_exhausted_to_dlq", "worker": "5eb27f25e545", "kind": "notifier", "message_id": "5567d1b0-b4c6-55f7-8811-736ac4fe3fc7", "attempts": 3, "error": "RuntimeError"}
 ```
